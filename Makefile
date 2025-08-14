@@ -1,11 +1,11 @@
-debug:
-	clang -target arm64-apple-macos -g src/main.s -o bin/main.o
+OBJS := obj/main.o obj/strings.o
 
-all: bin
-	clang -target arm64-apple-macos src/main.s -o bin/main.o
+LDFLAGS = -lSystem -syslibroot `xcrun -sdk macosx --show-sdk-path` -e _start -arch arm64
 
-run: all
-	./bin/main.o
+all: main
 
-bin:
-	mkdir -p bin
+obj/%.o: src/%.s
+	clang -o $@ -c $<
+
+main: $(OBJS)
+	ld -o bin/main $(LDFLAGS) $(OBJS)

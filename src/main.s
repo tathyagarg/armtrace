@@ -1,5 +1,7 @@
+#include "utils.s"
+
 .text
-.globl _main
+.globl _start
 .align 2
 
 .equ SUCCESS, 0
@@ -19,65 +21,6 @@
   svc     #0
 .endm
 
-.macro util.clear
-  adr     x1, erase
-  mov     x2, erase_len
-  sys.write
-
-  adr     x1, home
-  mov     x2, home_len
-  sys.write
-.endm
-
-/// Calculate the length of a null-terminated string
-/// Arguments:
-///    x3: Pointer to the string
-/// Returns:
-///    x2: Length of the string (excluding the null terminator)
-.macro str.len
-  str     x3, [sp]
-
-  mov     x2, #0
-  str.len_loop:
-    ldrb    w4, [x3], #1
-    cbz     w4, str.len_done
-    add     x2, x2, #1
-    b       str.len_loop
-  str.len_done:
-    ldr     x3, [sp]
-.endm
-
-/// Compare two strings for equality
-/// Arguments:
-///    x1: Pointer to the first string
-///    x2: Pointer to the second string
-/// Returns:
-///    x0: 0 if equal, non-zero if not equal
-.macro str.cmp
-  str     x3, [sp]
-  str     x2, [sp, #8]
-
-  mov     x0, #0
-  str.cmp_loop:
-    ldrb    w4, [x3], #1
-    ldrb    w5, [x2], #1
-    cmp     w4, w5
-    b.ne    str.cmp_not_equal
-    cbz     w4, str.cmp_equal
-    b       str.cmp_loop
-
-  str.cmp_not_equal:
-    mov     x0, #1
-    b       str.cmp_done
-
-  str.cmp_equal:
-    mov     x0, #0
-
-  str.cmp_done:
-    ldr     x3, [sp]
-    ldr     x2, [sp, #8]
-.endm
-
 /// Replace a character in the framebuffer at a given position
 /// Arguments:
 ///     x1: String to modify (framebuffer)
@@ -88,33 +31,35 @@
   strb    w3, [x4]
 .endm
 
-_main:
+_start:
   str     x1, [sp]
 
   // Check argc == 2
   cmp     x0, #2
   b.ne    _terminate
 
-  util.clear
+  // Terminal mode?
+  ldr     x2, [sp]
+  ldr     x1, [x2, #8]
 
-  ldr     x1, [sp]
+  adrp    x2, TERMINAL_MODE@PAGE
+  add     x2, x2, TERMINAL_MODE@PAGEOFF
+  bl      str_cmp
 
-  ldr  x3, [x1, #8]
-  mov  x1, x3
+  cbz     x0, terminal_mode
 
-  str.len
-  sys.write
+  // Image mode?
+  adrp    x2, IMAGE_MODE@PAGE
+  add     x2, x2, IMAGE_MODE@PAGEOFF
+  bl      str_cmp
+  cbz     x0, image_mode
 
-  adrp      x2, TERMINAL_MODE@PAGE
-  add       x2, x2, TERMINAL_MODE@PAGEOFF
-  str.cmp
+  // If we reach here, the mode is not recognized
 
-  mov       x16, #SYS_EXIT
-  svc       #0
+  b       _terminate
 
-  b    _terminate
-
-  util.clear
+terminal_mode:
+  utils.clear
 
   adrp    x1, framebuffer@PAGE
   add     x1, x1, framebuffer@PAGEOFF
@@ -124,6 +69,10 @@ _main:
 
   mov     x2, #framebuffer_len
   sys.write
+
+  b       _terminate
+
+image_mode:
 
 _terminate:
   // exit(SUCCESS)
